@@ -11,10 +11,10 @@
 #include <QPixmap>
 #include <QHash>
 #include <QMediaPlayer>
+#include <QWidget>
 
 
 QT_BEGIN_NAMESPACE
-class QWidget;
 class QPdfView;
 class QPdfSearchModel;
 class QPdfPageSelector;
@@ -44,6 +44,15 @@ class QPdfLinkModel;
 QT_END_NAMESPACE
 
 
+enum class MediaType {
+    Video,
+    Audio,
+    Image,
+    Pdf,
+    Comic,
+    Plaintext
+};
+
 struct MediaSlot  {
     virtual ~MediaSlot() = default;
     virtual void load(const QString &path, QWidget *parent, QObject *thisInstance) = 0;
@@ -65,7 +74,8 @@ struct MediaSlot  {
     virtual void connectSlots(QObject*) {}
     virtual void initWidgets(QWidget*) = 0;
     virtual QMediaPlayer::PlaybackState getPlayerState() const { return QMediaPlayer::StoppedState; }
-    virtual QString type() const = 0;
+    virtual void onResize() { border->setGeometry(wrapper->rect()); }
+    virtual MediaType type() const = 0;
 
     QWidget *wrapper = nullptr;
     QWidget *border  = nullptr;
@@ -108,6 +118,7 @@ struct VideoSlot : MediaSlot {
     void seek(int sec) override;
     void showSettings(QWidget* settingsOverlay) override;
     void connectSlots(QObject* thisInstance) override;
+    void onResize() override;
 
     // specific fns
     void loadExternalSubtitles(const QString &srtPath);
@@ -118,7 +129,7 @@ struct VideoSlot : MediaSlot {
         return player->playbackState();
     }
 
-    QString type() const override { return "video"; }
+    MediaType type() const override { return MediaType::Video; }
     ~VideoSlot();
 
 private:
@@ -164,13 +175,14 @@ struct AudioSlot : MediaSlot {
     void seek(int sec) override;
     void showSettings(QWidget* settingsOverlay) override;
     void connectSlots(QObject* thisInstance) override;
+    void onResize() override;
 
     QMediaPlayer::PlaybackState getPlayerState() const override {
         return player->playbackState();
     }
 
 
-    QString type() const override { return "audio"; }
+    MediaType type() const override { return MediaType::Audio; }
     ~AudioSlot();
 
 private:
@@ -192,8 +204,9 @@ struct ImageSlot : MediaSlot {
     void load(const QString &path, QWidget *parent, QObject *thisInstance) override;
     void initWidgets(QWidget *parent) override;
     void zoom(qreal x) override;
+    void onResize() override;
 
-    QString type() const override { return "image"; }
+    MediaType type() const override { return MediaType::Image; }
 };
 
 struct PdfSlot : MediaSlot {
@@ -250,9 +263,10 @@ struct PdfSlot : MediaSlot {
     void zoom(qreal x) override;
     void scroll(int x) override;
     void connectSlots(QObject* thisInstance) override;
+    void onResize() override;
     void initLayoutSetInstall(QObject *thisInstance);
 
-    QString type() const override { return "pdf"; }
+    MediaType type() const override { return MediaType::Pdf; }
     ~PdfSlot();
 
     // special fns
@@ -294,7 +308,7 @@ struct ComicSlot : MediaSlot {
     void zoom(qreal x) override;
     void scroll(int x) override;
     //void connectSlots(QObject* thisInstance) override;
-    QString type() const override { return "comic"; }
+    MediaType type() const override { return MediaType::Comic; }
 
 private:
     void showPage(int index);
@@ -306,6 +320,7 @@ signals:
 
 struct PlaintextSlot : MediaSlot {
     void load(const QString &path, QWidget *parent, QObject *thisInstance) override;
+    MediaType type() const override { return MediaType::Plaintext; }
 };
 
 

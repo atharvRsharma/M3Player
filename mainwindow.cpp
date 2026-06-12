@@ -1,5 +1,4 @@
 #include "mainwindow.h"
-#include "qtimer.h"
 #include "ui_mainwindow.h"
 #include "mediatypes.h"
 
@@ -27,6 +26,7 @@
 #include <QInputDialog>
 #include <QProcess>
 #include <QVideoWidget>
+#include <QTimer>
 
 #include <cmath>
 
@@ -102,6 +102,15 @@ MainWindow::MainWindow(QWidget *parent)
         r.height()
         );
     settings->hide();
+
+    for (QAction *act : ui->toolBar_2->actions()) {
+        QWidget *w = ui->toolBar_2->widgetForAction(act);
+        if (w) w->setFocusPolicy(Qt::NoFocus);
+    }
+    for (QAction *act : ui->toolBar->actions()) {
+        QWidget *w = ui->toolBar->widgetForAction(act);
+        if (w) w->setFocusPolicy(Qt::NoFocus);
+    }
 }
 MainWindow::~MainWindow()
 {
@@ -230,7 +239,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
             if (file.endsWith(".srt", Qt::CaseInsensitive)) {
                 int target = hoveredIndex != -1 ? hoveredIndex :
                                  !selectedIndices.empty() ? selectedIndices[0] : -1;
-                if (target != -1 && mediaSlots[target]->type() == "video") {
+                if (target != -1 && mediaSlots[target]->type() == MediaType::Video) {
                     auto *vid = static_cast<VideoSlot*>(mediaSlots[target].get());
                     vid->loadExternalSubtitles(file);
                 }
@@ -249,7 +258,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
     }
 
     if (event->type() == QEvent::MouseMove) {
-        if (fullscreenIndex != -1 && mediaSlots[fullscreenIndex]->type() == "pdf") {
+        if (fullscreenIndex != -1 && mediaSlots[fullscreenIndex]->type() == MediaType::Pdf) {
             auto *pdf = static_cast<PdfSlot*>(mediaSlots[fullscreenIndex].get());
             if (obj == pdf->viewer->viewport()) {
                 auto *e = static_cast<QMouseEvent*>(event);
@@ -307,7 +316,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
             bool ctrl = e->modifiers() & Qt::ControlModifier;
 
             if (fullscreenIndex != -1) {
-                if (mediaSlots[fullscreenIndex]->type() == "pdf") {
+                if (mediaSlots[fullscreenIndex]->type() == MediaType::Pdf) {
                     auto *pdf = static_cast<PdfSlot*>(mediaSlots[fullscreenIndex].get());
 
                     if (obj == pdf->thumbnailView->viewport() && pdf->thumbnailView->isVisible()) {
@@ -339,7 +348,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
 
                 highlight();
                 setFocus();
-                if (mediaSlots[i]->type() == "pdf" || mediaSlots[i]->type() == "image") return false;
+                if (mediaSlots[i]->type() == MediaType::Pdf || mediaSlots[i]->type() == MediaType::Image) return false;
                 return true;
             }
 
@@ -375,7 +384,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
         auto *e = static_cast<QMouseEvent*>(event);
 
         if (fullscreenIndex != -1) {
-            if(mediaSlots[fullscreenIndex]->type() == "pdf") {
+            if(mediaSlots[fullscreenIndex]->type() == MediaType::Pdf) {
                 auto *pdf = static_cast<PdfSlot*>(mediaSlots[fullscreenIndex].get());
                 pdf->viewer->setCursor(Qt::ArrowCursor);
                 if (e->button() == Qt::LeftButton && pdf->isDragging) {
@@ -397,73 +406,16 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
     if (event->type() == QEvent::Resize) {
         if (fullscreenIndex == -1) {
             for (int i = 0; i < (int)mediaSlots.size(); ++i) {
-                if (mediaSlots[i]->type() == "image" && mediaSlots[i]->wrapper == obj) {
-                    auto *img = static_cast<ImageSlot*>(mediaSlots[i].get());
-                    img->viewer->fitInView(img->item, Qt::KeepAspectRatio);
-                    img->border->setGeometry(img->wrapper->rect());
-                    return true;
-                }
-
-                if (mediaSlots[i]->type() == "audio" && mediaSlots[i]->wrapper == obj) {
-                    auto *aud = static_cast<AudioSlot*>(mediaSlots[i].get());
-                    QSize newSize = aud->wrapper->size();
-                    if (newSize != aud->lastSize) {
-                        aud->lastSize = newSize;
-                        if (!aud->coverImage.isNull())
-                            aud->cover->setPixmap(QPixmap::fromImage(aud->coverImage).scaled(newSize, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-                    }
-                    int sliderHeight = aud->slider->isVisible() ? aud->slider->height() : 0;
-                    aud->overlay->setGeometry(0, aud->wrapper->height() - 60 - sliderHeight, aud->wrapper->width(), 60);
-                    aud->border->setGeometry(aud->wrapper->rect());
-                    return true;
-                }
-
-                if (mediaSlots[i]->type() == "video") {
-                    auto *vid = static_cast<VideoSlot*>(mediaSlots[i].get());
-                    if (obj == vid->wrapper) {
-                        int sliderH = vid->slider->isVisible() ? vid->slider->height() : 0;
-                        vid->externalSubtitleLabel->setGeometry(
-                            3,
-                            vid->wrapper->height() - sliderH - 80 - 3,
-                            vid->wrapper->width() - 6,
-                            60
-                            );
-                        vid->externalSubtitleLabel->raise();
-                    }
-                }
-
                 if (mediaSlots[i]->wrapper == obj) {
-                    mediaSlots[i]->border->setGeometry(mediaSlots[i]->wrapper->rect());
-                    break;
+                    mediaSlots[i]->onResize();
+                    return true;
                 }
             }
-        }
-        else {
-            if (mediaSlots[fullscreenIndex]->type() == "pdf" && mediaSlots[fullscreenIndex]->wrapper == obj) {
-                auto *pdf = static_cast<PdfSlot*>(mediaSlots[fullscreenIndex].get());
-                int findBarH = pdf->findBar->sizeHint().height();
-                if (pdf->findBar->isVisible()) {
-                    pdf->findBar->setGeometry(0, pdf->wrapper->height() - findBarH,
-                                              pdf->findBar->maximumWidth(), findBarH);
-                }
-
-                if (pdf->sidePanel->isVisible()) {
-                    QRect r = pdf->wrapper->rect();
-                    int navH = pdf->navBar->sizeHint().height();
-                    int actualBarH = pdf->findBar->isVisible() ? findBarH : 0;
-                    pdf->sidePanel->setGeometry(3, navH + 2, r.width() / 5,
-                                                r.height() - navH - 4 - actualBarH);
-                }
-
-                pdf->border->setGeometry(pdf->wrapper->rect());
-                return true;
-            }
+        } else {
             mediaSlots[fullscreenIndex]->wrapper->setGeometry(container->rect());
-            mediaSlots[fullscreenIndex]->border->setGeometry(mediaSlots[fullscreenIndex]->wrapper->rect());
+            mediaSlots[fullscreenIndex]->onResize();
         }
     }
-
-
 
     if (event->type() == QEvent::KeyPress) {
         auto *e = static_cast<QKeyEvent*>(event);
@@ -500,7 +452,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
 
         if (e->key() == Qt::Key_F) {
             if (e->key() == Qt::Key_F && e->modifiers() & Qt::ControlModifier) {
-                if (fullscreenIndex != -1 && mediaSlots[fullscreenIndex]->type() == "pdf") {
+                if (fullscreenIndex != -1 && mediaSlots[fullscreenIndex]->type() == MediaType::Pdf) {
                     auto *pdf = static_cast<PdfSlot*>(mediaSlots[fullscreenIndex].get());
                     pdf->enableSearch(true);
                 }
@@ -516,7 +468,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
         }
 
         if(e->key() == Qt::Key_Escape) {
-            if (fullscreenIndex != -1 && mediaSlots[fullscreenIndex]->type() == "pdf") {
+            if (fullscreenIndex != -1 && mediaSlots[fullscreenIndex]->type() == MediaType::Pdf) {
                 auto *pdf = static_cast<PdfSlot*>(mediaSlots[fullscreenIndex].get());
                 pdf->enableSearch(false);
             }
@@ -550,7 +502,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
                 }
                 else {
                     if (vertValue != 0) {
-                        if (mediaSlots[fullscreenIndex]->type() == "pdf")
+                        if (mediaSlots[fullscreenIndex]->type() == MediaType::Pdf)
                             mediaSlots[fullscreenIndex]->scroll(vertValue * -40);
                         else {
                             mediaSlots[fullscreenIndex]->adjustVolume(vertValue * 0.05f);
@@ -627,14 +579,17 @@ void MainWindow::toggleSettings() {
     }
 }
 
-void MainWindow::enterFullscreen(int index)
-{
-    if (mediaSlots[index]->type() != "pdf" || mediaSlots[index]->type() != "image") action->setVisible(true);
+void MainWindow::enterFullscreen(int index) {
+    hoveredIndex = -1;
+    mediaSlots[index]->border->setStyleSheet("border: none;");
+
+    if (mediaSlots[index]->type() != MediaType::Pdf && mediaSlots[index]->type() != MediaType::Image) action->setVisible(true);
     else action->setVisible(false);
+
     ui->toolBar_2->update();
     fullscreenIndex = index;
 
-    if (mediaSlots[index]->type() == "pdf") {
+    if (mediaSlots[index]->type() == MediaType::Pdf) {
         auto *pdf = static_cast<PdfSlot*>(mediaSlots[index].get());
         pdf->navBar->show();
     }
@@ -644,6 +599,8 @@ void MainWindow::enterFullscreen(int index)
     mediaSlots[index]->wrapper->setGeometry(container->rect());
     mediaSlots[index]->wrapper->raise();
     mediaSlots[index]->wrapper->show();
+    mediaSlots[index]->onResize();
+
     for (int i = 0; i < (int)mediaSlots.size(); ++i) {
         if (i != index) {
             if (mediaSlots[i]->getPlayerState() == QMediaPlayer::PlayingState){
@@ -651,17 +608,19 @@ void MainWindow::enterFullscreen(int index)
                 mediaSlots[i]->pause();
             }
             mediaSlots[i]->wrapper->hide();
-            if (mediaSlots[i]->type() == "video") {
+            if (mediaSlots[i]->type() == MediaType::Video) {
                 auto *vid = static_cast<VideoSlot*>(mediaSlots[i].get());
                 vid->subtitleOverlay->hide();
             }
         }
     }
+
+    highlight();
 }
 
 void MainWindow::exitFullscreen() {
     if (fullscreenIndex != -1) {
-        if (fullscreenIndex != -1 && mediaSlots[fullscreenIndex]->type() == "pdf") {
+        if (fullscreenIndex != -1 && mediaSlots[fullscreenIndex]->type() == MediaType::Pdf) {
             auto *pdf = static_cast<PdfSlot*>(mediaSlots[fullscreenIndex].get());
             pdf->navBar->hide();
             pdf->sidePanel->hide();
@@ -673,6 +632,8 @@ void MainWindow::exitFullscreen() {
         ui->toolBar_2->update();
         mediaSlots[fullscreenIndex]->wrapper->setParent(container);
         rebuildGrid();
+        mediaSlots[fullscreenIndex]->onResize();
+
         for (int i = 0; i < (int)playingIndices.size(); ++i) mediaSlots[playingIndices[i]]->play();
         playingIndices.clear();
         if(settings->isVisible()) settings->setVisible(false);
@@ -724,6 +685,10 @@ void MainWindow::rebuildGrid() {
 
 void MainWindow::highlight() {
     for (int i = 0; i < (int)mediaSlots.size(); ++i) {
+        if (i == fullscreenIndex) {
+            mediaSlots[i]->border->setStyleSheet("border: none;");
+            continue;
+        }
         bool selected = std::find(selectedIndices.begin(), selectedIndices.end(), i) != selectedIndices.end();
         bool hovered  = (i == hoveredIndex);
 

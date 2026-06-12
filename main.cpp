@@ -4,6 +4,9 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QTimer>
+#include <QLockFile>
+#include <QDir>
+#include <QThread>
 
 
 int main(int argc, char *argv[]) {
@@ -17,18 +20,28 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    QLocalSocket socket;
-    socket.connectToServer(serverName);
-    if (socket.waitForConnected(500)) {
-        socket.write(paths.join("\n").toUtf8());
-        socket.flush();
-        socket.waitForBytesWritten(500);
-        socket.disconnectFromServer();
+    QLockFile lockFile(QDir::temp().filePath(serverName + ".lock"));
+    lockFile.setStaleLockTime(0);
+
+    if (!lockFile.tryLock(100)) {
+        QLocalSocket socket;
+        for (int attempt = 0; attempt < 20; ++attempt) {
+            socket.connectToServer(serverName);
+            if (socket.waitForConnected(200)) {
+                socket.write(paths.join("\n").toUtf8());
+                socket.flush();
+                socket.waitForBytesWritten(500);
+                socket.disconnectFromServer();
+                return 0;
+            }
+            socket.abort();
+            QThread::msleep(100);
+        }
         return 0;
     }
 
-    QLocalServer server;
     QLocalServer::removeServer(serverName);
+    QLocalServer server;
     server.listen(serverName);
 
     MainWindow w;
@@ -68,6 +81,7 @@ int main(int argc, char *argv[]) {
         });
     });
 
-
-    return a.exec();
+    int ret = a.exec();
+    lockFile.unlock();
+    return ret;
 }

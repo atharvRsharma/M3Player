@@ -429,6 +429,18 @@ void VideoSlot::updateExternalSubtitle(qint64 pos) {
     subtitleOverlay->hide();
 }
 
+void VideoSlot::onResize() {
+    int sliderH = slider->isVisible() ? slider->height() : 0;
+    externalSubtitleLabel->setGeometry(
+        3,
+        wrapper->height() - sliderH - 80 - 3,
+        wrapper->width() - 6,
+        60
+        );
+    externalSubtitleLabel->raise();
+    border->setGeometry(wrapper->rect());
+}
+
 VideoSlot::~VideoSlot() {
     subtitleOverlay->deleteLater();
     player->setSource(QUrl());
@@ -678,6 +690,18 @@ void AudioSlot::connectSlots(QObject* thisInstance) {
     });
 }
 
+void AudioSlot::onResize() {
+    QSize newSize = wrapper->size();
+    if (newSize != lastSize) {
+        lastSize = newSize;
+        if (!coverImage.isNull())
+            cover->setPixmap(QPixmap::fromImage(coverImage)
+                                 .scaled(newSize, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    }
+    int sliderHeight = slider->isVisible() ? slider->height() : 0;
+    overlay->setGeometry(0, wrapper->height() - 60 - sliderHeight, wrapper->width(), 60);
+    border->setGeometry(wrapper->rect());
+}
 
 AudioSlot::~AudioSlot() {
     cover->deleteLater();
@@ -748,6 +772,11 @@ void ImageSlot::zoom(qreal x)  {
     if (newZoom < 0.5 || newZoom > 10.0) return;
     zoomFactor = newZoom;
     viewer->scale(x, x);
+}
+
+void ImageSlot::onResize() {
+    viewer->fitInView(item, Qt::KeepAspectRatio);
+    border->setGeometry(wrapper->rect());
 }
 
 //\\IMAGEIMAGEIMAGE==================================================================================================================
@@ -1306,6 +1335,24 @@ bool PdfSlot::processLinks(QPoint clickPos, bool shouldExecute) {
     }
     linkHighlight->hide();
     return false;
+}
+
+void PdfSlot::onResize() {
+    int findBarH = findBar->sizeHint().height();
+    if (findBar->isVisible()) {
+        findBar->setGeometry(0, wrapper->height() - findBarH,
+                             findBar->maximumWidth(), findBarH);
+    }
+
+    if (sidePanel->isVisible()) {
+        QRect r = wrapper->rect();
+        int navH = navBar->sizeHint().height();
+        int actualBarH = findBar->isVisible() ? findBarH : 0;
+        sidePanel->setGeometry(3, navH + 2, r.width() / 5,
+                               r.height() - navH - 4 - actualBarH);
+    }
+
+    border->setGeometry(wrapper->rect());
 }
 
 PdfSlot::~PdfSlot() {
