@@ -41,6 +41,8 @@
 #include <QPdfLinkModel>
 #include <QDesktopServices>
 #include <QMimeDatabase>
+#include <libdjvu/ddjvuapi.h>
+#include <libdjvu/miniexp.h>
 
 #include "miniz.h"
 //#include <poppler/qt6/poppler-qt6.h>
@@ -1022,6 +1024,10 @@ void PdfSlot::jumpToResult(int i) {
     viewer->setCurrentSearchResultIndex(i);
 }
 
+void PdfSlot::toggleMediaControls(bool x) {
+    navBar->setVisible(x);
+}
+
 void PdfSlot::menuZoom(const QString &text) {
     if (text == QLatin1String("Fit Width")) {
         viewer->setZoomMode(QPdfView::ZoomMode::FitToWidth);
@@ -1476,3 +1482,10 @@ void PlaintextSlot::load(const QString &path, QWidget *parent, QObject *thisInst
 
 //\\PLAINTEXTPLAINTEXTPLAINTEXT=================================================================================================================
 
+//DJVUDJVUDJVUDJVUDJVUDJVUDJVU========================================================================================================
+
+void DjvuSlot::load(const QString &path, QWidget *parent, QObject *thisInstance) {
+
+}
+
+//\\DJVUDJVUDJVUDJVUDJVUDJVUDJVU========================================================================================================

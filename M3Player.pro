@@ -8,7 +8,12 @@ win32 {
     INCLUDEPATH += $$VCPKG_ROOT/installed/x64-windows/include
     LIBS += -L$$VCPKG_ROOT/installed/x64-windows/lib
     LIBS += -ltag
+
+    DJVU_ROOT = "C:/Program Files (x86)/DjVuLibre"
+    INCLUDEPATH += $$DJVU_ROOT/include
+    LIBS += -L$$DJVU_ROOT -llibdjvulibre
     VCPKG_BIN = $$VCPKG_ROOT/installed/x64-windows/bin
+
     DESTDIR_WIN = $$shell_path($$OUT_PWD)
     copytagdll.commands = \
         copy /Y $$shell_path($$VCPKG_BIN/tag.dll) $$DESTDIR_WIN & \

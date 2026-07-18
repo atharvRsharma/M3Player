@@ -79,6 +79,7 @@ int main(int argc, char *argv[]) {
             if (!timer->isActive())
                 timer->start();
         });
+
     });
 
     int ret = a.exec();

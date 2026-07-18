@@ -65,7 +65,6 @@ private:
 
 
     std::vector<std::unique_ptr<MediaSlot>> mediaSlots;
-
 };
 
 #endif

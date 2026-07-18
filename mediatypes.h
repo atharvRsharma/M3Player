@@ -50,7 +50,8 @@ enum class MediaType {
     Image,
     Pdf,
     Comic,
-    Plaintext
+    Plaintext,
+    Djvu
 };
 
 struct MediaSlot  {
@@ -264,6 +265,7 @@ struct PdfSlot : MediaSlot {
     void scroll(int x) override;
     void connectSlots(QObject* thisInstance) override;
     void onResize() override;
+     void toggleMediaControls(bool x) override;
     void initLayoutSetInstall(QObject *thisInstance);
 
     MediaType type() const override { return MediaType::Pdf; }
@@ -316,6 +318,11 @@ private:
 
 signals:
     void pageChanged(int newPage);
+};
+
+struct DjvuSlot : MediaSlot {
+    void load(const QString &path, QWidget *parent, QObject *thisInstance) override;
+    MediaType type() const override { return MediaType::Djvu; }
 };
 
 struct PlaintextSlot : MediaSlot {

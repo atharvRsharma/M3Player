@@ -82,13 +82,19 @@ MainWindow::MainWindow(QWidget *parent)
     rebuildDebounce = new QTimer(this);
     rebuildDebounce->setSingleShot(true);
     rebuildDebounce->setInterval(150);
+
     connect(rebuildDebounce, &QTimer::timeout, this, [this]() {
         for (auto &p : pendingPaths) {
             auto slot = makeSlot(p, container, this);
             if (slot) mediaSlots.push_back(std::move(slot));
         }
         pendingPaths.clear();
-        rebuildGrid();
+
+        if (fullscreenIndex != -1) {
+            exitFullscreen();
+        } else {
+            rebuildGrid();
+        }
     });
 
     settings = new QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint);
@@ -275,7 +281,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
         int i = findSlotIndex();
         if (i != -1) {
             hoveredIndex = i;
-            mediaSlots[hoveredIndex]->toggleMediaControls(true);
+            if (mediaSlots[hoveredIndex]->type() != MediaType::Pdf) mediaSlots[hoveredIndex]->toggleMediaControls(true);
             highlight();
             setFocus();
         }
@@ -366,15 +372,43 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
             int i = findSlotIndex();
             QMenu menu;
             QAction *closeAct = menu.addAction("Close");
+            QAction *replayAct = nullptr;
+            if (mediaSlots[i]->type() == MediaType::Audio || mediaSlots[i]->type() == MediaType::Video) replayAct = menu.addAction("Replay");
             QAction *selectedAct = menu.exec(QCursor::pos());
 
             if (selectedAct == closeAct) {
-                if (i != -1)
-                    removeMedia(i);
-                else if (!selectedIndices.empty()) {
-                    for (int j = (int)selectedIndices.size() - 1; j >= 0; --j)
-                        removeMedia(selectedIndices[j]);
+                if (fullscreenIndex == -1) {
+                    if (selectedIndices.size() > 1) {
+                        for (int j = (int)selectedIndices.size() - 1; j >= 0; --j)
+                            removeMedia(selectedIndices[j]);
+                    }
+
+                    else if (hoveredIndex != -1)
+                        removeMedia(hoveredIndex);
+
+                    else if (selectedIndices.size() == 1 && selectedIndices[0] == i) {
+                        removeMedia(i);
+                    }
                 }
+                else removeMedia(fullscreenIndex);
+            }
+
+            else if (replayAct && selectedAct == replayAct) {
+                if(fullscreenIndex == -1) {
+                    if (selectedIndices.size() > 1) {
+                        for (int j = (int)selectedIndices.size() - 1; j >= 0; --j)
+                            mediaSlots[selectedIndices[j]]->replay();
+                    }
+
+                    else if (hoveredIndex != -1)
+                        mediaSlots[hoveredIndex]->replay();
+
+                    else if (selectedIndices.size() == 1 && selectedIndices[0] == i) {
+                        mediaSlots[i]->replay();
+                    }
+                }
+
+                else mediaSlots[fullscreenIndex]->replay();
             }
             return true;
         }
@@ -591,7 +625,7 @@ void MainWindow::enterFullscreen(int index) {
 
     if (mediaSlots[index]->type() == MediaType::Pdf) {
         auto *pdf = static_cast<PdfSlot*>(mediaSlots[index].get());
-        pdf->navBar->show();
+        pdf->toggleMediaControls(true);
     }
 
     grid->removeWidget(mediaSlots[index]->wrapper);
