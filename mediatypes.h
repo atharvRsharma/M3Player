@@ -314,10 +314,6 @@ struct ComicSlot : MediaSlot {
 
 private:
     void showPage(int index);
-
-
-signals:
-    void pageChanged(int newPage);
 };
 
 struct DjvuSlot : MediaSlot {

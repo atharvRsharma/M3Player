@@ -81,3 +81,9 @@ CMakeLists.txt.user*
 .rcc/
 .uic/
 /build*/
+
+# iOS (SwiftPM / xtool)
+.build/
+.swiftpm/
+*.ipa
+xtool/

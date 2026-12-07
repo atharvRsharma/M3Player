@@ -110,6 +110,15 @@ Drag to select and copy text. Links are clickable.
 * [ ] Code consolidation pass
 * [more as needs arise]
 
+## iOS
+
+A native SwiftUI port lives in `ios/` (same tiling-grid idea, built on AVFoundation / PDFKit instead of Qt). It is a plain SwiftPM package, so it builds on Windows with XWinCode / xtool, no Mac needed: open the `ios` folder, pick your iPhone, press Run.
+
+Tap a tile to select (multi-select), double-tap for fullscreen, long-press for the tile menu. The bottom bar has the add / link / play-pause / replay / mute / fullscreen / delete actions; an iPad hardware keyboard gets the same shortcuts as desktop (`Space`, `M`, `R`, `F`, `Delete`, `Cmd+A`, `Esc`).
+
+Not on iOS: mkv / avi / webm / ogg (AVFoundation can't decode them, those tiles say so) and yt-dlp links (iOS can't spawn processes). Direct http(s) video / m3u8 links work.
+
+
 ## Dependencies
 
 - Qt 6 (Multimedia, MultimediaWidgets, Pdf, Concurrent)
