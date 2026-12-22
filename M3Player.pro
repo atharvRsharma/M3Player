@@ -1,7 +1,7 @@
 QT       += core gui multimedia multimediawidgets widgets pdf pdfwidgets concurrent
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 CONFIG += c++17
-VCPKG_ROOT = C:/vcpkg
+isEmpty(VCPKG_ROOT): VCPKG_ROOT = C:/vcpkg
 RC_ICONS = icons/convertico-ex_curve.ico
 
 win32 {
@@ -9,15 +9,11 @@ win32 {
     LIBS += -L$$VCPKG_ROOT/installed/x64-windows/lib
     LIBS += -ltag
 
-    DJVU_ROOT = "C:/Program Files (x86)/DjVuLibre"
-    INCLUDEPATH += $$DJVU_ROOT/include
-    LIBS += -L$$DJVU_ROOT -llibdjvulibre
     VCPKG_BIN = $$VCPKG_ROOT/installed/x64-windows/bin
 
     DESTDIR_WIN = $$shell_path($$OUT_PWD)
     copytagdll.commands = \
-        copy /Y $$shell_path($$VCPKG_BIN/tag.dll) $$DESTDIR_WIN & \
-        copy /Y $$shell_path($$VCPKG_BIN/jpeg62.dll) $$DESTDIR_WIN
+        copy /Y $$shell_path($$VCPKG_BIN/tag.dll) $$DESTDIR_WIN
     first.depends = $(first) copytagdll
     export(first.depends)
     export(copytagdll.commands)
@@ -26,7 +22,8 @@ win32 {
 
 unix:!android {
     CONFIG += link_pkgconfig
-    PKGCONFIG += taglib poppler-qt6
+    PKGCONFIG += taglib
+    INCLUDEPATH += $$system(pkg-config --variable=includedir taglib)
 }
 
 DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000

@@ -114,10 +114,11 @@ Drag to select and copy text. Links are clickable.
 
 A native SwiftUI port lives in `ios/` (same tiling-grid idea, built on AVFoundation / PDFKit instead of Qt). It is a plain SwiftPM package, so it builds on Windows with XWinCode / xtool, no Mac needed: open the `ios` folder, pick your iPhone, press Run.
 
-Tap a tile to select (multi-select), double-tap for fullscreen, long-press for the tile menu. The bottom bar has the add / link / play-pause / replay / mute / fullscreen / delete actions; an iPad hardware keyboard gets the same shortcuts as desktop (`Space`, `M`, `R`, `F`, `Delete`, `Cmd+A`, `Esc`).
+**Slots tab** (the desktop grid): tap to select (multi-select), double-tap for fullscreen, long-press for the tile menu, press-hold and drag to reorder. Drag a slot onto the middle of another one to make a group (like an app folder); double-tap a group to open it. Groups keep playing while you look at other groups, and fullscreen swiping stays inside the group. The bottom bar has add / link / select-all / play-pause / replay / mute / repeat-all / repeat-one / fullscreen / delete; an iPad hardware keyboard gets the desktop shortcuts (`Space`, `M`, `R`, `F`, `Delete`, `Cmd+A`, `Esc`, plus `[` / `]` for the previous / next slot in fullscreen). Repeat-all plays the slots of the current group one after another in grid order; repeat-one loops just that slot.
 
-Not on iOS: mkv / avi / webm / ogg (AVFoundation can't decode them, those tiles say so) and yt-dlp links (iOS can't spawn processes). Direct http(s) video / m3u8 links work.
+**Library tabs** (Music, Playlists, Videos, Audiobooks, Photos) read what iTunes / Finder synced to the phone. Tapping plays it normally (mini player + full player, lock-screen controls); the `...` menu or Select mode adds things to the Slots tab instead. Album views can be list, grid or banner. Photos shows synced albums first. Only DRM-free files can play: Apple Music downloads, iTunes Store purchases and Audible books are protected, and Apple Books isn't readable by other apps (use the folder button on the Slots tab for PDFs / cbz).
 
+Media types in a slot: video (AVPlayer), audio (cover / tags / lyrics), images (pinch to zoom), PDF (PDFKit), `.cbz` comics. Not on iOS: mkv / avi / webm / ogg (AVFoundation can't decode them, those tiles say so) and yt-dlp links (iOS can't spawn processes). Direct http(s) video / m3u8 links work.
 
 ## Dependencies
 

@@ -31,11 +31,10 @@
    <attribute name="toolBarBreak">
     <bool>false</bool>
    </attribute>
+   <addaction name="actionPlay"/>
    <addaction name="actionPause"/>
    <addaction name="separator"/>
    <addaction name="actionStop"/>
-   <addaction name="separator"/>
-   <addaction name="actionPlay"/>
    <addaction name="separator"/>
    <addaction name="actionNext"/>
    <addaction name="separator"/>

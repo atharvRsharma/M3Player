@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import AVKit
 import PDFKit
 import ImageIO
 
@@ -64,10 +65,43 @@ struct PlayBadge: View {
 
 struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
+    var allowsPiP = false
 
-    final class PlayerUIView: UIView {
+    final class PlayerUIView: UIView, AVPictureInPictureControllerDelegate {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+        private static var active: PlayerUIView?
+        private var pip: AVPictureInPictureController?
+        private var observation: NSKeyValueObservation?
+
+        func addPiPControl() {
+            guard AVPictureInPictureController.isPictureInPictureSupported(),
+                  let pip = AVPictureInPictureController(playerLayer: playerLayer) else { return }
+            self.pip = pip
+            pip.delegate = self
+            let button = UIButton(type: .system)
+            button.setImage(UIImage(systemName: "pip.enter"), for: .normal)
+            button.tintColor = .white
+            button.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+            button.layer.cornerRadius = 8
+            button.accessibilityLabel = "Picture in Picture"
+            button.addAction(UIAction { [weak pip] _ in pip?.startPictureInPicture() }, for: .touchUpInside)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(button)
+            NSLayoutConstraint.activate([
+                button.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 8),
+                button.centerXAnchor.constraint(equalTo: centerXAnchor),
+                button.widthAnchor.constraint(equalToConstant: 48),
+                button.heightAnchor.constraint(equalToConstant: 44)
+            ])
+            observation = pip.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak button] pip, _ in
+                DispatchQueue.main.async { button?.isEnabled = pip.isPictureInPicturePossible }
+            }
+        }
+        func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) { Self.active = self }
+        func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+            if Self.active === self { Self.active = nil }
+        }
     }
 
     func makeUIView(context: Context) -> PlayerUIView {
@@ -75,6 +109,7 @@ struct PlayerLayerView: UIViewRepresentable {
         v.playerLayer.player = player
         v.playerLayer.videoGravity = .resizeAspect
         v.backgroundColor = .black
+        if allowsPiP { v.addPiPControl() }
         return v
     }
 
@@ -89,7 +124,9 @@ struct VideoSlotView: View {
 
     var body: some View {
         ZStack {
-            PlayerLayerView(player: box.player)
+            if let playback = box.container {
+                ContainerVideoView(playback: playback, detail: controls)
+            } else { PlayerLayerView(player: box.player, allowsPiP: controls) }
             if let t = box.subtitleText {
                 VStack {
                     Spacer()
@@ -111,6 +148,14 @@ struct VideoSlotView: View {
 }
 
 // MARK: - Audio
+
+struct SlotAudioPiP: View {
+    @ObservedObject var box: PlayerBox
+    var body: some View {
+        AudioPiPButton(player: box.player, title: box.title, artwork: box.cover)
+            .frame(width: 44, height: 44)
+    }
+}
 
 struct AudioSlotView: View {
     @ObservedObject var box: PlayerBox
@@ -164,6 +209,11 @@ func loadDownsampled(_ url: URL, maxPixel: Int) -> UIImage? {
     return UIImage(cgImage: cg)
 }
 
+struct ZoomedKey: PreferenceKey {
+    static var defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 /// Pinch to zoom, drag to pan, double-tap to reset (desktop: drag to pan, +/- to zoom).
 struct ZoomableImage: View {
     let image: UIImage
@@ -177,12 +227,12 @@ struct ZoomableImage: View {
     private var pinch: some Gesture {
         MagnificationGesture()
             .onChanged { scale = min(max(base * $0, 0.25), 8) }
-            .onEnded { _ in base = scale }
+            .onEnded { _ in base = scale; if scale <= 1.01 { offset = .zero; baseOffset = .zero } }
     }
 
     private var drag: some Gesture {
         DragGesture()
-            .onChanged { offset = CGSize(width: baseOffset.width + $0.translation.width,
+            .onChanged { guard scale > 1.01 else { return }; offset = CGSize(width: baseOffset.width + $0.translation.width,
                                          height: baseOffset.height + $0.translation.height) }
             .onEnded { _ in baseOffset = offset }
     }
@@ -199,12 +249,15 @@ struct ZoomableImage: View {
             .onTapGesture(count: 2) {
                 if interactive { scale = 1; base = 1; offset = .zero; baseOffset = .zero }
             }
+            .preference(key: ZoomedKey.self, value: scale > 1.01)
     }
 }
 
 struct ImageSlotView: View {
     @ObservedObject var item: MediaItem
     let controls: Bool
+    @EnvironmentObject private var lib: Library
+    @State private var editing = false
     @State private var image: UIImage?
     @State private var failed = false
 
@@ -216,6 +269,17 @@ struct ImageSlotView: View {
                 Text("Can't open image").font(.caption).foregroundColor(.gray)
             } else {
                 ProgressView()
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if controls, image != nil {
+                Button { editing = true } label: { Label("Edit Image", systemImage: "slider.horizontal.3") }
+                    .padding(10).background(.black.opacity(0.65), in: Capsule()).padding()
+            }
+        }
+        .sheet(isPresented: $editing) {
+            ImageEditor(source: .file(item.url)) { saved in
+                if case .file(let url) = saved { lib.addFiles([(url, .image)]) }
             }
         }
         .task(id: item.id) {
@@ -232,6 +296,7 @@ struct ImageSlotView: View {
 struct ComicSlotView: View {
     @ObservedObject var item: MediaItem
     let controls: Bool
+    @Environment(\.pageActive) private var active
     @State private var book: ComicBook?
     @State private var image: UIImage?
     @State private var failed = false
@@ -250,10 +315,10 @@ struct ComicSlotView: View {
                     Spacer()
                     HStack(spacing: 24) {
                         Button { go(-1, book) } label: { Image(systemName: "chevron.left") }
-                            .keyboardShortcut(.leftArrow, modifiers: [])
+                            .keyboardShortcut(shortcut(.leftArrow, active))
                         Text("\(item.page + 1) / \(book.pages.count)").font(.callout.monospacedDigit())
                         Button { go(1, book) } label: { Image(systemName: "chevron.right") }
-                            .keyboardShortcut(.rightArrow, modifiers: [])
+                            .keyboardShortcut(shortcut(.rightArrow, active))
                     }
                     .font(.title3)
                     .foregroundColor(.white)

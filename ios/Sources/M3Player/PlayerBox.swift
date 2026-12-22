@@ -34,14 +34,17 @@ enum SRT {
 /// One AVPlayer + everything the video and audio tiles show about it.
 final class PlayerBox: ObservableObject {
     let player: AVPlayer
+    let container: ContainerPlayback?
     let isAudio: Bool
 
     @Published var isPlaying = false
     @Published var failed = false
     @Published var time: Double = 0
     @Published var duration: Double = 0
-    @Published var muted = false { didSet { player.isMuted = muted } }
-    @Published var volume: Float = 1 { didSet { player.volume = volume } }
+    @Published var muted = false { didSet { player.isMuted = muted; container?.audio?.isMuted = muted } }
+    @Published var volume: Float = 1 { didSet { player.volume = volume; container?.audio?.volume = Int32(volume * 100) } }
+    @Published var loopOne = false             // this slot repeats forever
+    var onEnded: (() -> Void)?                 // set by the Library: lets "repeat all" start the next slot
 
     // tracks
     @Published var audioOptions: [AVMediaSelectionOption] = []
@@ -59,6 +62,7 @@ final class PlayerBox: ObservableObject {
 
     private var cues: [SubCue] = []
     private var timeToken: Any?
+    private var endObs: NSObjectProtocol?
     private var rateObs: NSKeyValueObservation?
     private var statusObs: NSKeyValueObservation?
     private var audioGroup: AVMediaSelectionGroup?
@@ -66,9 +70,25 @@ final class PlayerBox: ObservableObject {
 
     init(url: URL, isAudio: Bool) {
         self.isAudio = isAudio
-        self.player = AVPlayer(url: url)
+        self.container = (MovieFiles.usesVLC(url) || AudioFiles.usesVLC(url)) ? ContainerPlayback(url: url) : nil
+        self.player = container == nil ? AVPlayer(url: url) : AVPlayer()
         self.title = url.deletingPathExtension().lastPathComponent
+        if let container {
+            container.changed = { [weak self, weak container] in
+                guard let self, let container else { return }
+                self.isPlaying = container.engine.isPlaying
+                self.failed = container.engine.state == .error
+                self.duration = max(0, container.duration)
+                self.tick(container.seconds)
+            }
+            container.ended = { [weak self] in self?.finished() }
+            return
+        }
         player.actionAtItemEnd = .pause          // tiles start paused, like the desktop app
+        endObs = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime, object: player.currentItem, queue: .main) { [weak self] _ in
+            self?.finished()
+        }
 
         rateObs = player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
             let playing = p.timeControlStatus != .paused
@@ -86,22 +106,38 @@ final class PlayerBox: ObservableObject {
 
     deinit {
         if let t = timeToken { player.removeTimeObserver(t) }
+        if let o = endObs { NotificationCenter.default.removeObserver(o) }
         player.pause()
+    }
+
+    /// Tags already known from the Music library, so the tile has them straight away.
+    func preset(_ info: TrackInfo) {
+        title = info.title
+        artist = info.artist
+        lyrics = info.lyrics
+        cover = info.cover
+    }
+
+    /// Reached the end: repeat this slot, or hand over to the next one (see Library.advance).
+    private func finished() {
+        if loopOne { replay(); return }
+        onEnded?()
     }
 
     // MARK: transport
 
     func play() {
         if duration > 0, time >= duration - 0.3 { seek(to: 0) }
-        player.play()
+        if let container { container.engine.play() } else { player.play() }
     }
-    func pause() { player.pause() }
+    func pause() { if let container { container.engine.pause() } else { player.pause() } }
     func toggle() { isPlaying ? pause() : play() }
-    func replay() { seek(to: 0); player.play() }
+    func replay() { seek(to: 0); play() }
 
     func seek(to s: Double) {
         let t = max(0, s)
-        player.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        if let container { container.seek(t) }
+        else { player.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
         time = t
     }
     func skip(_ delta: Double) {
@@ -118,6 +154,7 @@ final class PlayerBox: ObservableObject {
     }
 
     func select(sub o: AVMediaSelectionOption?) {
+        if o == nil { container?.engine.currentVideoSubTitleIndex = -1 }
         if let g = subGroup { player.currentItem?.select(o, in: g) }
         selectedSub = o
         if o != nil { clearExternal() }
@@ -130,6 +167,7 @@ final class PlayerBox: ObservableObject {
         let parsed = SRT.parse(d)
         guard !parsed.isEmpty else { return }
         cues = parsed
+        container?.engine.currentVideoSubTitleIndex = -1
         externalSubName = url.lastPathComponent
         if let g = subGroup { player.currentItem?.select(nil, in: g) }
         selectedSub = nil

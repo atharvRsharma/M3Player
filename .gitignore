@@ -81,9 +81,17 @@ CMakeLists.txt.user*
 .rcc/
 .uic/
 /build*/
+/_backups_qt/
+/debug/
+/release/
+/dist/
+/M3Player-windows.zip
 
 # iOS (SwiftPM / xtool)
 .build/
 .swiftpm/
 *.ipa
 xtool/
+ios/_backups/
+/ios/.bsp/
+/ios/VLCKit-all.xcframework.zip

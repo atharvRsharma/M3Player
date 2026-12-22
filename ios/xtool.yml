@@ -1,2 +1,4 @@
 version: 1
 bundleID: com.atharvrsharma.m3player
+infoPath: Info.plist
+iconPath: AppIcon.png

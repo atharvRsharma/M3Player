@@ -1,4 +1,13 @@
 #include <mediatypes.h>
+#include <QApplication>
+#include <QAction>
+#include <QClipboard>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QScreen>
+#include <QSettings>
+#include <algorithm>
+#include <limits>
 
 #include <QtMultimediaWidgets/QVideoWidget>
 #include <QMediaPlayer>
@@ -41,8 +50,6 @@
 #include <QPdfLinkModel>
 #include <QDesktopServices>
 #include <QMimeDatabase>
-#include <libdjvu/ddjvuapi.h>
-#include <libdjvu/miniexp.h>
 
 #include "miniz.h"
 //#include <poppler/qt6/poppler-qt6.h>
@@ -117,6 +124,33 @@ std::unique_ptr<MediaSlot> makeSlot(const QString &path, QWidget *parent, QObjec
 
 //VIDEOVIDEOVIDEO======================================================================================================================
 
+static QString playbackTime(qint64 ms) {
+    qint64 sec = qMax<qint64>(0, ms) / 1000;
+    QString time = QString("%1:%2").arg(sec / 60 % 60).arg(sec % 60, 2, 10, QChar('0'));
+    if (sec >= 3600)
+        time = QString("%1:%2").arg(sec / 3600).arg(time.rightJustified(5, '0'));
+    return time;
+}
+
+static QWidget *seekBar(QMediaPlayer *player, QSlider *slider, QWidget *parent) {
+    auto *bar = new QWidget(parent);
+    bar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto *row = new QHBoxLayout(bar);
+    auto *current = new QLabel("0:00", bar);
+    auto *total = new QLabel("--:--", bar);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->addWidget(current);
+    row->addWidget(slider, 1);
+    row->addWidget(total);
+    QObject::connect(player, &QMediaPlayer::positionChanged, current, [current](qint64 ms) {
+        current->setText(playbackTime(ms));
+    });
+    QObject::connect(player, &QMediaPlayer::durationChanged, total, [total](qint64 ms) {
+        total->setText(ms > 0 ? playbackTime(ms) : "--:--");
+    });
+    return bar;
+}
+
 void VideoSlot::load(const QString &path, QWidget *parent, QObject *thisInstance) {
     initWidgets(parent);
 
@@ -136,9 +170,9 @@ void VideoSlot::load(const QString &path, QWidget *parent, QObject *thisInstance
     auto *layout = new QVBoxLayout(wrapper);
     layout->setContentsMargins(3,3,3,3);
     layout->addWidget(video);
-    layout->addWidget(slider);
+    layout->addWidget(seekBar(player, slider, wrapper));
 
-    slider->hide();
+    slider->parentWidget()->hide();
 
     player->setAudioOutput(audio);
     player->setVideoOutput(video);
@@ -149,7 +183,6 @@ void VideoSlot::load(const QString &path, QWidget *parent, QObject *thisInstance
     video->setFocusPolicy(Qt::NoFocus);
     video->setAcceptDrops(true);
     video->installEventFilter(thisInstance);
-    slider->hide();
 
     for (QObject *child : video->findChildren<QObject*>())
         static_cast<QWidget*>(child)->installEventFilter(thisInstance);
@@ -200,7 +233,7 @@ void VideoSlot::stop() { player->stop(); }
 void VideoSlot::replay() { player->setPosition(0); player->play(); }
 
 void VideoSlot::toggleMediaControls(bool x) {
-    slider->setVisible(x);
+    slider->parentWidget()->setVisible(x);
 }
 
 void VideoSlot::toggleMute() {
@@ -413,7 +446,7 @@ void VideoSlot::loadExternalSubtitles(const QString &srtPath) {
 }
 
 void VideoSlot::updateExternalSubtitle(qint64 pos) {
-    if (!subtitlesEnabled || subtitles.isEmpty()) {
+    if (!wrapper->isVisible() || !subtitlesEnabled || subtitles.isEmpty()) {
         externalSubtitleLabel->hide();
         subtitleOverlay->hide();
         return;
@@ -432,7 +465,7 @@ void VideoSlot::updateExternalSubtitle(qint64 pos) {
 }
 
 void VideoSlot::onResize() {
-    int sliderH = slider->isVisible() ? slider->height() : 0;
+    int sliderH = slider->isVisible() ? slider->parentWidget()->height() : 0;
     externalSubtitleLabel->setGeometry(
         3,
         wrapper->height() - sliderH - 80 - 3,
@@ -465,11 +498,11 @@ void AudioSlot::load(const QString &path, QWidget *parent, QObject *thisInstance
     layout->addWidget(cover);
     metaDataLayout->addWidget(title);
     metaDataLayout ->addWidget(artist);
-    layout->addWidget(slider);
+    layout->addWidget(seekBar(player, slider, wrapper));
 
     title->hide();
     artist->hide();
-    slider->hide();
+    slider->parentWidget()->hide();
 
     player->setAudioOutput(audio);
 
@@ -495,7 +528,7 @@ void AudioSlot::load(const QString &path, QWidget *parent, QObject *thisInstance
     border->setAttribute(Qt::WA_TransparentForMouseEvents);
     border->raise();
 
-    int sliderHeight = slider->sizeHint().height();
+    int sliderHeight = slider->parentWidget()->sizeHint().height();
     int overlayHeight = 60;
     overlay->setGeometry(0, wrapper->height() - overlayHeight - sliderHeight, wrapper->width(), overlayHeight);
     overlay->raise();
@@ -603,10 +636,10 @@ void AudioSlot::toggleMute() {
 }
 
 void AudioSlot::toggleMediaControls(bool x) {
-    slider->setVisible(x);
+    slider->parentWidget()->setVisible(x);
     artist->setVisible(x);
     title->setVisible(x);
-    int sliderHeight = x ? slider->sizeHint().height() : 0;
+    int sliderHeight = x ? slider->parentWidget()->sizeHint().height() : 0;
     int overlayHeight = 60;
     overlay->setGeometry(0, wrapper->height() - overlayHeight - sliderHeight, wrapper->width(), overlayHeight);
 }
@@ -700,7 +733,7 @@ void AudioSlot::onResize() {
             cover->setPixmap(QPixmap::fromImage(coverImage)
                                  .scaled(newSize, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     }
-    int sliderHeight = slider->isVisible() ? slider->height() : 0;
+    int sliderHeight = slider->isVisible() ? slider->parentWidget()->height() : 0;
     overlay->setGeometry(0, wrapper->height() - 60 - sliderHeight, wrapper->width(), 60);
     border->setGeometry(wrapper->rect());
 }
@@ -785,6 +818,248 @@ void ImageSlot::onResize() {
 
 //PDFPDFPDPFPDFPDF===NORMAL==============================================================================================================
 
+PdfSlot::TextView::TextView(QWidget *parent) : QPdfView(parent),
+    dpiScale(QGuiApplication::primaryScreen()->logicalDotsPerInch() / 72.0) {
+    auto invalidate = [this] { pages.clear(); };
+    connect(this, &QPdfView::zoomFactorChanged, this, invalidate);
+    connect(this, &QPdfView::zoomModeChanged, this, invalidate);
+    connect(this, &QPdfView::documentChanged, this, invalidate);
+    connect(this, &QPdfView::documentMarginsChanged, this, invalidate);
+    connect(this, &QPdfView::pageSpacingChanged, this, invalidate);
+    setFocusPolicy(Qt::StrongFocus);
+    auto *copy = addAction("Copy", QKeySequence::Copy, this, &PdfSlot::TextView::copySelection);
+    auto *mark = addAction("Highlight", QKeySequence("Ctrl+H"), this, &PdfSlot::TextView::keepHighlight);
+    copy->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    mark->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    edgeScroll.setInterval(35);
+    connect(&edgeScroll, &QTimer::timeout, this, [this] {
+        if (!dragging || !moved) return;
+        QPoint pos = viewport()->mapFromGlobal(QCursor::pos());
+        QRect rect = viewport()->rect();
+        if (rect.isEmpty()) return;
+        int delta = pos.y() < 12 ? pos.y() - 12 : qMax(0, pos.y() - rect.bottom() + 12);
+        if (!delta) return;
+        auto *bar = verticalScrollBar();
+        bar->setValue(bar->value() + qBound(-40, delta, 40));
+        extendSelection(QPoint(qBound(0, pos.x(), rect.right()), qBound(0, pos.y(), rect.bottom())));
+    });
+}
+
+void PdfSlot::TextView::updateLayout() {
+    if (!document()) { pages.clear(); return; }
+    int count = document()->pageCount();
+    if (pages.size() == count && layoutSize == viewport()->size()) return;
+    pages.clear();
+    layoutSize = viewport()->size();
+    QMargins m = documentMargins();
+    int width = 0, y = m.top();
+    QSize available(qMax(1, layoutSize.width() - m.left() - m.right()), qMax(1, layoutSize.height() - pageSpacing()));
+    for (int page = 0; page < count; ++page) {
+        QSizeF points = document()->pagePointSize(page);
+        QSize base = (points * dpiScale).toSize();
+        qreal scale = zoomFactor();
+        QSize size = (points * (dpiScale * scale)).toSize();
+        if (zoomMode() == ZoomMode::FitToWidth && base.width() > 0) {
+            scale = qreal(available.width()) / base.width();
+            size = base * scale;
+        } else if (zoomMode() == ZoomMode::FitInView && base.width() > 0) {
+            size = base.scaled(available, Qt::KeepAspectRatio);
+            scale = qreal(size.width()) / base.width();
+        }
+        pages.append(PageLayout{QRect(QPoint(0, y), size), dpiScale * scale});
+        width = qMax(width, size.width());
+        y += size.height() + pageSpacing();
+    }
+    width = qMax(width + m.left() + m.right(), layoutSize.width());
+    for (auto &page : pages) page.rect.moveLeft((width - page.rect.width()) / 2);
+}
+
+int PdfSlot::TextView::pageAt(QPoint pos) {
+    updateLayout();
+    pos += QPoint(horizontalScrollBar()->value(), verticalScrollBar()->value());
+    auto it = std::lower_bound(pages.cbegin(), pages.cend(), pos.y(),
+        [](const PageLayout &page, int y) { return page.rect.bottom() < y; });
+    return it != pages.cend() && it->rect.contains(pos) ? int(it - pages.cbegin()) : -1;
+}
+
+QTransform PdfSlot::TextView::pageTransform(int page) {
+    updateLayout();
+    if (page < 0 || page >= pages.size()) return {};
+    const auto &p = pages[page];
+    QTransform transform;
+    transform.translate(p.rect.x() - horizontalScrollBar()->value(), p.rect.y() - verticalScrollBar()->value());
+    return transform.scale(p.scale, p.scale);
+}
+
+PdfSlot::TextView::PageText *PdfSlot::TextView::pageText(int page) {
+    if (auto *cached = textCache.object(page)) return cached;
+    auto *text = new PageText{document()->getAllText(page), {}, 0};
+    while (!text->all.boundingRectangle().isEmpty() && text->firstIndex < text->all.endIndex()) {
+        auto glyph = document()->getSelectionAtIndex(page, text->firstIndex, 1);
+        text->firstGlyph = glyph.boundingRectangle();
+        if (!text->firstGlyph.isEmpty()) break;
+        ++text->firstIndex;
+    }
+    textCache.insert(page, text);
+    return text;
+}
+
+PdfSlot::TextView::Caret PdfSlot::TextView::caretAt(QPoint pos, bool snap) {
+    int page = pageAt(pos);
+    if (page < 0) return {};
+    auto *text = pageText(page);
+    if (text->firstGlyph.isEmpty()) return {};
+    QPointF pt = pageTransform(page).inverted().map(QPointF(pos));
+    QPointF nearest;
+    qreal best = std::numeric_limits<qreal>::max();
+    for (const QPolygonF &line : text->all.bounds()) {
+        QRectF r = line.boundingRect();
+        if (r.isEmpty()) continue;
+        if (!snap && !r.adjusted(-2, -2, 2, 2).contains(pt)) continue;
+        qreal inset = qMin(0.1, r.width() / 2);
+        QPointF hit(qBound(r.left() + inset, pt.x(), r.right() - inset), r.center().y());
+        qreal dx = hit.x() - pt.x(), dy = hit.y() - pt.y();
+        qreal distance = dx * dx + dy * dy;
+        if (distance < best) { best = distance; nearest = hit; }
+    }
+    if (best == std::numeric_limits<qreal>::max()) return {};
+    auto prefix = document()->getSelection(page, text->firstGlyph.center(), nearest);
+    if (prefix.isValid() && prefix.startIndex() >= 0) return {page, prefix.endIndex()};
+    if (text->firstGlyph.contains(nearest))
+        return {page, text->firstIndex + (nearest.x() >= text->firstGlyph.center().x() ? 1 : 0)};
+    return {};
+}
+
+void PdfSlot::TextView::beginSelection(QPoint pos) {
+    clearSelection();
+    setFocus(Qt::MouseFocusReason);
+    pressPos = pos;
+    anchor = caretAt(pos, false);
+    dragging = true;
+    moved = false;
+}
+
+void PdfSlot::TextView::extendSelection(QPoint pos) {
+    if (!dragging) return;
+    moved |= (pos - pressPos).manhattanLength() >= 3;
+    if (!moved || anchor.page < 0) return;
+    if (!edgeScroll.isActive()) edgeScroll.start();
+    Caret end = caretAt(pos, true);
+    if (end.page < 0 || (end.page == last.page && end.index == last.index)) return;
+    last = end;
+    Caret start = anchor;
+    if (end.page < start.page || (end.page == start.page && end.index < start.index)) std::swap(start, end);
+    selected.clear();
+    for (int p = start.page; p <= end.page; ++p) {
+        auto *text = pageText(p);
+        if (!text->all.isValid()) continue;
+        int from = p == start.page ? start.index : 0;
+        int to = p == end.page ? end.index : text->all.endIndex();
+        if (to <= from) continue;
+        auto range = from == 0 && to == text->all.endIndex() ? text->all : document()->getSelectionAtIndex(p, from, to - from);
+        if (range.isValid()) selected.append(Span{p, from, to, range});
+    }
+    viewport()->update();
+}
+
+bool PdfSlot::TextView::finishSelection(QPoint pos) {
+    extendSelection(pos);
+    dragging = false;
+    edgeScroll.stop();
+    return moved;
+}
+
+void PdfSlot::TextView::clearSelection() {
+    dragging = false;
+    edgeScroll.stop();
+    last = {};
+    selected.clear();
+    viewport()->update();
+}
+
+void PdfSlot::TextView::copySelection() {
+    QStringList parts;
+    for (const auto &span : selected) parts.append(span.selection.text());
+    if (!parts.isEmpty()) QApplication::clipboard()->setText(parts.join('\n'));
+}
+
+QString PdfSlot::TextView::markKey(const Span &span) const {
+    return QString("%1/%2-%3-%4").arg(settingsGroup).arg(span.page)
+        .arg(span.from).arg(span.to);
+}
+
+void PdfSlot::TextView::loadHighlights(const QString &path) {
+    QFileInfo info(path);
+    QString identity = info.absoluteFilePath() + '\n' + QString::number(info.size()) + '\n'
+        + QString::number(info.lastModified().toMSecsSinceEpoch());
+    settingsGroup = QString::fromLatin1(QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex());
+    QSettings settings("M3Player", "PdfHighlights");
+    settings.beginGroup(settingsGroup);
+    highlights.clear();
+    for (const QString &key : settings.childKeys()) {
+        auto fields = key.split('-');
+        if (fields.size() != 3) continue;
+        int p = fields[0].toInt(), from = fields[1].toInt(), to = fields[2].toInt();
+        if (p < 0 || p >= document()->pageCount() || from < 0 || to <= from || to > pageText(p)->all.endIndex()) continue;
+        auto range = document()->getSelectionAtIndex(p, from, to - from);
+        if (range.isValid()) highlights.append(Span{p, from, to, range});
+    }
+    viewport()->update();
+}
+
+void PdfSlot::TextView::keepHighlight() {
+    QSettings settings("M3Player", "PdfHighlights");
+    for (const auto &span : selected) {
+        QString key = markKey(span);
+        if (std::none_of(highlights.begin(), highlights.end(), [&](const Span &s) { return markKey(s) == key; }))
+            highlights.append(span);
+        settings.setValue(key, true);
+    }
+    clearSelection();
+}
+
+bool PdfSlot::TextView::selectionMenu(QPoint pos) {
+    int p = pageAt(pos);
+    QPointF pt = pageTransform(p).inverted().map(QPointF(pos));
+    int hit = -1;
+    for (int i = 0; i < highlights.size(); ++i) {
+        if (highlights[i].page != p) continue;
+        for (const auto &poly : highlights[i].selection.bounds())
+            if (poly.containsPoint(pt, Qt::OddEvenFill)) hit = i;
+    }
+    if (hit < 0 && selected.isEmpty()) return false;
+    QMenu menu;
+    if (!selected.isEmpty()) {
+        menu.addAction("Copy", this, &PdfSlot::TextView::copySelection);
+        menu.addAction("Highlight", this, &PdfSlot::TextView::keepHighlight);
+    }
+    QAction *remove = hit >= 0 ? menu.addAction("Remove highlight") : nullptr;
+    if (menu.exec(viewport()->mapToGlobal(pos)) == remove && remove) {
+        QSettings("M3Player", "PdfHighlights").remove(markKey(highlights[hit]));
+        highlights.removeAt(hit);
+        viewport()->update();
+    }
+    return true;
+}
+
+void PdfSlot::TextView::paintEvent(QPaintEvent *event) {
+    QPdfView::paintEvent(event);
+    if (!document() || (selected.isEmpty() && highlights.isEmpty())) return;
+    QPainter painter(viewport());
+    painter.setPen(Qt::NoPen);
+    auto draw = [&](const QList<Span> &spans, QColor color) {
+        painter.setBrush(color);
+        for (const auto &span : spans) {
+            auto transform = pageTransform(span.page);
+            if (!transform.mapRect(span.selection.boundingRectangle()).intersects(viewport()->rect())) continue;
+            painter.setTransform(transform);
+            for (const auto &poly : span.selection.bounds()) painter.drawPolygon(poly);
+        }
+    };
+    draw(highlights, QColor(255, 205, 0, 100));
+    draw(selected, QColor(40, 145, 255, 95));
+}
+
 void PdfSlot::load(const QString &path, QWidget *parent, QObject *thisInstance) {
     initWidgets(parent);
 
@@ -802,6 +1077,7 @@ void PdfSlot::load(const QString &path, QWidget *parent, QObject *thisInstance) 
     pageSelector->setDocument(doc);
     searchModel->setDocument(doc);
     linkModel->setDocument(doc);
+    viewer->loadHighlights(path);
 
     connectSlots(thisInstance);
 }
@@ -911,7 +1187,7 @@ void PdfSlot::initLayoutSetInstall(QObject *thisInstance) {
 
 void PdfSlot::initWidgets(QWidget *parent) {
     wrapper           = new QWidget(parent);
-    viewer            = new QPdfView(wrapper);
+    viewer            = new TextView(wrapper);
     doc               = new QPdfDocument(wrapper);
     border            = new QWidget(wrapper);
     pageSelector      = new QPdfPageSelector(wrapper);
@@ -946,50 +1222,6 @@ void PdfSlot::initWidgets(QWidget *parent) {
 
 
 }
-
-QPointF PdfSlot::toPdfPoint(QPoint viewportPos, int page) {
-    qreal dpi   = viewer->screen()->logicalDotsPerInch();
-    qreal scale = nav->currentZoom() * dpi / 72.0;
-
-    qreal pageWidthPx  = doc->pagePointSize(page).width() * scale;
-    qreal viewportWidth = viewer->viewport()->width();
-    qreal xOffset = std::max((qreal)viewer->documentMargins().left(),
-                             (viewportWidth - pageWidthPx) / 2.0);
-
-    qreal yOffsetPx = viewer->documentMargins().top();
-    for (int p = 0; p < page; ++p)
-        yOffsetPx += doc->pagePointSize(p).height() * scale + viewer->pageSpacing();
-
-    QScrollBar *hb = viewer->horizontalScrollBar();
-    QScrollBar *vb = viewer->verticalScrollBar();
-
-    qreal pdfX = (viewportPos.x() + hb->value() - xOffset) / scale;
-    qreal pdfY = (viewportPos.y() + vb->value() - yOffsetPx) / scale;
-
-    return QPointF(pdfX, pdfY);
-}
-
-QString PdfSlot::getSelectedText() {
-    int page = nav->currentPage();
-    QPointF start = toPdfPoint(dragStart, page);
-    QPointF end   = toPdfPoint(dragEnd,   page);
-    qDebug() << start;
-    qDebug() << end;
-    QPdfSelection sel = doc->getSelection(page, start, end);
-    if(sel.isValid())
-        return sel.text();
-    else {
-        start += QPointF(100, 0);
-        sel = doc->getSelection(page, start, end);
-        return sel.text();
-    }
-}
-
-bool PdfSlot::hasTextAt(QPointF pt, int page) {
-    QPdfSelection sel = doc->getSelection(page, pt, pt + QPointF(1.0, 0));
-    return sel.isValid();
-}
-
 
 void PdfSlot::searchResultsChanged(const QModelIndex &current, const QModelIndex &previous) {
     Q_UNUSED(previous);
@@ -1292,34 +1524,16 @@ void PdfSlot::connectSlots(QObject* thisInstance) {
 
 
 bool PdfSlot::processLinks(QPoint clickPos, bool shouldExecute) {
-    int page = nav->currentPage();
+    int page = viewer->pageAt(clickPos);
+    if (page < 0) { linkHighlight->hide(); return false; }
     linkModel->setPage(page);
-
-    qreal dpi   = viewer->screen()->logicalDotsPerInch();
-    qreal scale = nav->currentZoom() * dpi / 72.0;
-
-    qreal yOffsetPx = viewer->documentMargins().top();
-    for (int p = 0; p < page; ++p)
-        yOffsetPx += doc->pagePointSize(p).height() * scale + viewer->pageSpacing();
-
-
-    QScrollBar *hb = viewer->horizontalScrollBar();
-    QScrollBar *vb = viewer->verticalScrollBar();
-
-    qreal pageWidthPx = doc->pagePointSize(page).width() * scale;
-    qreal viewportWidth = viewer->viewport()->width();
-    qreal xOffset = std::max((qreal)viewer->documentMargins().left(), (viewportWidth - pageWidthPx) / 2.0);
+    auto transform = viewer->pageTransform(page);
 
     for (int i = 0; i < linkModel->rowCount(QModelIndex()); ++i) {
         QModelIndex idx    = linkModel->index(i, 0);
         QRectF linkRect    = idx.data(int(QPdfLinkModel::Role::Rectangle)).toRectF();
 
-        QRectF pixelRect(
-            linkRect.x() * scale + xOffset - hb->value(),
-            linkRect.y() * scale + yOffsetPx - vb->value(),
-            linkRect.width() * scale,
-            linkRect.height() * scale
-            );
+        QRectF pixelRect = transform.mapRect(linkRect);
 
         if (pixelRect.contains(clickPos)) {
             linkHighlight->setGeometry(pixelRect.toRect());

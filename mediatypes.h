@@ -12,10 +12,14 @@
 #include <QHash>
 #include <QMediaPlayer>
 #include <QWidget>
+#include <QPdfView>
+#include <QPdfSelection>
+#include <QCache>
+#include <QTransform>
+#include <QTimer>
 
 
 QT_BEGIN_NAMESPACE
-class QPdfView;
 class QPdfSearchModel;
 class QPdfPageSelector;
 class QLineEdit;
@@ -36,7 +40,6 @@ class QStyleOptionViewItem;
 class QToolBar;
 class QListView;
 class QStyledItemDelegate;
-class QTimer;
 class QPushButton;
 class QTreeView;
 class QPdfPageRenderer;
@@ -81,6 +84,9 @@ struct MediaSlot  {
     QWidget *wrapper = nullptr;
     QWidget *border  = nullptr;
     QWidget *overlay = nullptr;
+
+    int uid   = 0;   // stable id (vector indices shift when slots are reordered / closed)
+    int group = 0;   // 0 = top level, otherwise the id of the group (subspace) this slot lives in
 };
 
 struct VideoSlot : MediaSlot {
@@ -211,8 +217,49 @@ struct ImageSlot : MediaSlot {
 };
 
 struct PdfSlot : MediaSlot {
+    class TextView : public QPdfView {
+    public:
+        explicit TextView(QWidget *parent);
+        void loadHighlights(const QString &path);
+        void beginSelection(QPoint pos);
+        void extendSelection(QPoint pos);
+        bool finishSelection(QPoint pos);
+        void clearSelection();
+        bool selectionMenu(QPoint pos);
+        int pageAt(QPoint pos);
+        QTransform pageTransform(int page);
+        bool dragging = false;
+
+    protected:
+        void paintEvent(QPaintEvent *event) override;
+
+    private:
+        struct PageLayout { QRect rect; qreal scale; };
+        struct PageText { QPdfSelection all; QRectF firstGlyph; int firstIndex; };
+        struct Caret { int page = -1; int index = -1; };
+        struct Span { int page, from, to; QPdfSelection selection; };
+
+        void updateLayout();
+        PageText *pageText(int page);
+        Caret caretAt(QPoint pos, bool snap);
+        void copySelection();
+        void keepHighlight();
+        QString markKey(const Span &span) const;
+
+        QList<PageLayout> pages;
+        QSize layoutSize;
+        qreal dpiScale;
+        QCache<int, PageText> textCache{8};
+        QList<Span> selected, highlights;
+        QString settingsGroup;
+        QPoint pressPos;
+        QTimer edgeScroll;
+        Caret anchor, last;
+        bool moved = false;
+    };
+
     QPdfDocument        *doc;
-    QPdfView            *viewer;
+    TextView            *viewer;
     QPdfPageSelector    *pageSelector;
     QPdfSearchModel     *searchModel;
     QLineEdit           *searchField;
@@ -247,14 +294,11 @@ struct PdfSlot : MediaSlot {
     QString             pendingSearch;
     QString             filePath;
     qreal               factor;
-    QPoint              dragStart;
-    QPoint              dragEnd;
     int                 evictValue              = 0;
     int                 evictThreshold          = 120;
     int                 currentResultIndex      = -1;
     bool                sidePanelOpen           = false;
     bool                thumbnailsLoaded        = false;
-    bool                isDragging              = false;
 
 
     void load(const QString &path, QWidget *parent, QObject *thisInstance) override;
@@ -274,8 +318,6 @@ struct PdfSlot : MediaSlot {
     // special fns
     void enableSearch(bool x);
     bool processLinks(QPoint clickPos = QPoint(), bool shouldExecute = true);
-    QString getSelectedText();
-    bool hasTextAt(QPointF pt, int page);
     void syncThumbnailToPage();
     void syncPageToThumbnail(QPointF pagePos);
 
@@ -292,7 +334,6 @@ private:
     void showIndexTab();
     void showThumbnailTab();
     void populateThumbnailTab();
-    QPointF toPdfPoint(QPoint viewportPos, int page);
 };
 
 struct ComicSlot : MediaSlot {

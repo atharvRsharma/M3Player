@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDocumentTypes</key>
+	<array><dict>
+		<key>CFBundleTypeName</key><string>Movie</string>
+		<key>CFBundleTypeRole</key><string>Viewer</string>
+		<key>LSHandlerRank</key><string>Alternate</string>
+		<key>LSItemContentTypes</key><array><string>public.movie</string><string>public.video</string><string>org.matroska.mkv</string><string>org.webmproject.webm</string><string>public.avi</string><string>com.microsoft.windows-media-wmv</string><string>com.adobe.flash.video</string><string>public.mpeg-2-transport-stream</string><string>org.xiph.ogv</string><string>com.dvdforum.vob</string></array>
+	</dict><dict>
+		<key>CFBundleTypeName</key><string>FLAC Audio</string>
+		<key>CFBundleTypeRole</key><string>Viewer</string>
+		<key>LSHandlerRank</key><string>Alternate</string>
+		<key>LSItemContentTypes</key><array><string>org.xiph.flac</string></array>
+	</dict></array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict><key>UTTypeIdentifier</key><string>org.matroska.mkv</string><key>UTTypeDescription</key><string>Matroska Video</string>
+			<key>UTTypeConformsTo</key><array><string>public.movie</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><string>mkv</string><key>public.mime-type</key><string>video/x-matroska</string></dict></dict>
+		<dict><key>UTTypeIdentifier</key><string>org.webmproject.webm</string><key>UTTypeDescription</key><string>WebM Video</string>
+			<key>UTTypeConformsTo</key><array><string>public.movie</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><string>webm</string><key>public.mime-type</key><string>video/webm</string></dict></dict>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
+	<key>UIFileSharingEnabled</key><true/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>M3Player reads your synced music library so you can pick songs to play.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>M3Player reads your synced photos and videos so you can pick some to show.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+</dict>
+</plist>
